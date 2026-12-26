@@ -631,7 +631,7 @@ app.post('/api/explain', async (req: Request, res: Response) => {
 
   const languageInstruction =
     language === 'Urdu'
-      ? `Write ALL output strictly in natural, clear Urdu script (اردو). Keep standard technical terms (like "deadlock", "process", "resource", "CPU", "memory") in English inside parentheses or transliterated as Pakistani university students naturally use them. Use warm, clear, friendly Urdu phrasing.`
+      ? `Write ALL output strictly in natural, clear Urdu script (اردو - Perso-Arabic Nastaliq script). NEVER write in Hindi script, Devanagari script, or any other non-Urdu script. Keep standard technical terms (like "deadlock", "process", "resource", "CPU", "memory", "database") in English or transliterated in Urdu script as Pakistani university students naturally use them. Use warm, clear, friendly Urdu phrasing.`
       : `Write ALL output in clear, warm, easy-to-read English suitable for Pakistani university students who find textbook English heavy. Avoid stiff academic phrasing and rare words.`;
 
   const difficultyInstruction =
@@ -727,7 +727,7 @@ app.post('/api/quiz', async (req: Request, res: Response) => {
 
   const languageInstruction =
     language === 'Urdu'
-      ? `Write ALL questions, options, feedback, and weakPoint labels in natural Urdu script (اردو), keeping core technical terms in English when natural.`
+      ? `Write ALL questions, options, feedback, and weakPoint labels strictly in natural Urdu script (اردو - Perso-Arabic Nastaliq script). NEVER write in Hindi script or Devanagari script. Keep core technical terms in English or Urdu transliteration when natural.`
       : `Write ALL questions, options, feedback, and weakPoint labels in clear, simple English matching the explanation tone.`;
 
   const systemInstruction = [
@@ -940,7 +940,7 @@ app.post('/api/concept-map', async (req: Request, res: Response) => {
 
   const languageInstruction =
     language === 'Urdu'
-      ? `Write ALL titles, node labels, edge labels, and one-line details in natural Urdu script (اردو). Keep standard technical words in English inside parentheses when natural.`
+      ? `Write ALL titles, node labels, edge labels, and one-line details strictly in natural Urdu script (اردو - Perso-Arabic Nastaliq script). NEVER write in Hindi script or Devanagari script. Keep standard technical words in English or Urdu script when natural.`
       : `Write ALL titles, node labels, edge labels, and one-line details in clear, simple English matching the study notes.`;
 
   const systemInstruction = [
