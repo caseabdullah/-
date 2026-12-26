@@ -1,0 +1,6 @@
+{
+  "name": "Samjhao",
+  "description": "Mobile-first study companion for university students in Pakistan that explains any topic simply in English or Roman Urdu and tests understanding with a 5-question quiz.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
