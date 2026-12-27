@@ -441,6 +441,7 @@ export default function App() {
             language={language}
             loading={loadingExplain}
             error={inputError}
+            onErrorChange={setInputError}
             onTopicChange={(value) => {
               setTopic(value);
               if (inputError) setInputError(null);

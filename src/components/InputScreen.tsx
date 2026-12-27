@@ -1,5 +1,5 @@
-import { FormEvent, useRef } from 'react';
-import { AlertCircle, ArrowRight } from 'lucide-react';
+import { FormEvent, useRef, useState } from 'react';
+import { AlertCircle, ArrowRight, Upload, FileText, X, Loader2 } from 'lucide-react';
 import type { StudyLanguage } from '../types';
 import {
   DoodleBooks,
@@ -24,6 +24,7 @@ interface InputScreenProps {
   language: StudyLanguage;
   loading: boolean;
   error: string | null;
+  onErrorChange: (error: string | null) => void;
   onTopicChange: (value: string) => void;
   onLanguageChange: (language: StudyLanguage) => void;
   onLanguageInteracted: () => void;
@@ -36,6 +37,7 @@ export function InputScreen({
   language,
   loading,
   error,
+  onErrorChange,
   onTopicChange,
   onLanguageChange,
   onLanguageInteracted,
@@ -43,6 +45,10 @@ export function InputScreen({
   onSampleClick,
 }: InputScreenProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [truncationNotice, setTruncationNotice] = useState(false);
 
   const handleFormSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -52,6 +58,60 @@ export function InputScreen({
   const handleSampleSelect = (sample: string) => {
     onSampleClick(sample);
     textareaRef.current?.focus();
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    onErrorChange(null);
+    setTruncationNotice(false);
+
+    if (file.size > 5 * 1024 * 1024) {
+      onErrorChange('File is too large. Maximum allowed file size is 5 MB.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    setUploadingFile(true);
+    try {
+      const response = await fetch('/api/upload-extract', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const textData = await response.text();
+      let data: any = null;
+      try {
+        data = textData ? JSON.parse(textData) : null;
+      } catch {
+        data = null;
+      }
+
+      if (!response.ok) {
+        throw new Error(data?.error || `Upload failed (${response.status}). Please try again.`);
+      }
+
+      onTopicChange(data.text);
+      setUploadedFileName(data.fileName);
+      setTruncationNotice(Boolean(data.truncated));
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : 'Could not read file. Please try another file.';
+      onErrorChange(msg);
+    } finally {
+      setUploadingFile(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveFile = () => {
+    setUploadedFileName(null);
+    setTruncationNotice(false);
+    onErrorChange(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   return (
@@ -71,7 +131,7 @@ export function InputScreen({
           </h1>
 
           <p className="mt-3.5 text-base sm:text-[17px] leading-relaxed text-ink-soft font-medium max-w-[54ch]">
-            Type a topic or paste tough textbook notes. Get a short explanation with an everyday Pakistani example, then check yourself with five quick questions.
+            Type a topic, paste tough textbook notes, or upload a PDF, DOCX, or TXT file. Get a short explanation with an everyday Pakistani example, then check yourself with five quick questions.
           </p>
         </div>
 
@@ -112,10 +172,63 @@ export function InputScreen({
               <DoodleBooks className="w-6 h-6 shrink-0" />
               <span>1. What do you want to learn?</span>
             </label>
-            <span className="text-xs font-mono font-medium tabular-nums text-ink-muted">
-              {topic.length.toLocaleString()} / {MAX_TOPIC_LENGTH.toLocaleString()}
-            </span>
+
+            <div className="flex items-center gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading || uploadingFile}
+                className="btn-option-press min-h-[38px] px-3.5 rounded-xl border-2 border-rule-strong bg-paper-sheet text-ink text-xs font-bold inline-flex items-center gap-1.5 hover:border-accent cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors shadow-[0_2px_0_var(--card-lip)]"
+              >
+                {uploadingFile ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent-text shrink-0" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-accent-text shrink-0" />
+                )}
+                <span>{uploadingFile ? 'Extracting...' : 'Upload file'}</span>
+              </button>
+
+              <span className="text-xs font-mono font-medium tabular-nums text-ink-muted">
+                {topic.length.toLocaleString()} / {MAX_TOPIC_LENGTH.toLocaleString()}
+              </span>
+            </div>
           </div>
+
+          {/* Uploaded file badge / status */}
+          {uploadedFileName && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-accent/40 bg-accent-soft/50 px-3.5 py-2.5 text-xs font-semibold text-ink animate-page-settle">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="w-4 h-4 text-accent-text shrink-0" />
+                <span className="truncate max-w-[240px] sm:max-w-[360px] font-bold">
+                  {uploadedFileName}
+                </span>
+                <span className="text-ink-muted font-medium">· Extracted to text area</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRemoveFile}
+                disabled={loading || uploadingFile}
+                className="w-6 h-6 rounded-full bg-paper-sheet border border-rule hover:border-wrong hover:text-wrong text-ink-muted inline-flex items-center justify-center cursor-pointer transition-colors"
+                title="Remove file"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Truncation notice */}
+          {truncationNotice && (
+            <div className="mb-3 rounded-xl border-2 border-accent/40 bg-accent-soft/30 px-3.5 py-2 text-xs font-semibold text-ink-soft animate-page-settle">
+              File was longer than 6,000 characters. Showing the first 6,000 characters.
+            </div>
+          )}
 
           <textarea
             ref={textareaRef}
@@ -125,8 +238,8 @@ export function InputScreen({
             onChange={(event) => onTopicChange(event.target.value)}
             maxLength={MAX_TOPIC_LENGTH}
             rows={5}
-            disabled={loading}
-            placeholder="Type a topic like deadlock, osmosis, or supply and demand — or paste a paragraph from your slides or textbook."
+            disabled={loading || uploadingFile}
+            placeholder="Type a topic like deadlock or photosynthesis, upload a PDF/DOCX/TXT file, or paste notes from your textbook."
             className="w-full min-h-[144px] resize-y rounded-xl border-2 border-rule-strong bg-paper-input px-4 py-3.5 text-base font-medium leading-relaxed text-ink placeholder:text-ink-muted/85 focus:outline-none focus:border-accent focus:ring-3 focus:ring-accent/20 disabled:opacity-65 transition-colors"
           />
 
@@ -139,7 +252,7 @@ export function InputScreen({
               <span key={sample} className="inline-flex items-center gap-2.5">
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={loading || uploadingFile}
                   onClick={() => handleSampleSelect(sample)}
                   className="text-ink underline decoration-rule-strong decoration-2 underline-offset-4 hover:text-accent-text hover:decoration-accent min-h-[34px] inline-flex items-center cursor-pointer disabled:opacity-50 font-bold transition-colors"
                 >
@@ -157,7 +270,7 @@ export function InputScreen({
 
         {/* Step 2: Language selection */}
         <div className="study-card rounded-2xl p-4 sm:p-6">
-          <fieldset disabled={loading} className="m-0 p-0 border-0 min-w-0">
+          <fieldset disabled={loading || uploadingFile} className="m-0 p-0 border-0 min-w-0">
             <legend className="font-display text-base sm:text-lg font-semibold text-ink mb-3 inline-flex items-center gap-2">
               <DoodlePencil className="w-6 h-6 shrink-0" />
               <span>2. Choose your language</span>
@@ -220,7 +333,7 @@ export function InputScreen({
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || uploadingFile}
             className="btn-chunky w-full sm:w-auto min-h-[54px] px-8 rounded-xl font-display text-[17px] font-bold inline-flex items-center justify-center gap-2.5 disabled:opacity-70 disabled:cursor-wait cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent whitespace-nowrap shrink-0"
           >
             <span>{loading ? 'Explaining...' : 'Explain this topic'}</span>

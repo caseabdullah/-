@@ -4,6 +4,14 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import multer from 'multer';
+import mammoth from 'mammoth';
+import { extractText, getDocumentProxy } from 'unpdf';
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB limit
+});
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -578,6 +586,86 @@ app.use(express.json({ limit: '64kb' }));
 
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true });
+});
+
+app.post('/api/upload-extract', upload.single('file'), async (req: Request, res: Response) => {
+  const clientIp = req.ip || 'unknown';
+  if (isRateLimited(clientIp)) {
+    res.status(429).json({
+      error: 'Too many requests. Please wait a minute and try again.',
+    });
+    return;
+  }
+
+  const file = req.file;
+  if (!file) {
+    res.status(400).json({ error: 'No file uploaded. Please select a PDF, DOCX, or TXT file.' });
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    res.status(400).json({ error: 'File is too large. Maximum allowed file size is 5 MB.' });
+    return;
+  }
+
+  const originalName = file.originalname.toLowerCase();
+  const isPdf = originalName.endsWith('.pdf') || file.mimetype === 'application/pdf';
+  const isDocx = originalName.endsWith('.docx') || file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const isTxt = originalName.endsWith('.txt') || file.mimetype === 'text/plain';
+
+  if (!isPdf && !isDocx && !isTxt) {
+    res.status(400).json({ error: 'Unsupported file type. Please upload a PDF, DOCX, or TXT file.' });
+    return;
+  }
+
+  try {
+    let extractedText = '';
+
+    if (isTxt) {
+      extractedText = file.buffer.toString('utf8');
+    } else if (isDocx) {
+      const result = await mammoth.extractRawText({ buffer: file.buffer });
+      extractedText = result.value || '';
+    } else if (isPdf) {
+      try {
+        const data = new Uint8Array(file.buffer);
+        const pdf = await getDocumentProxy(data);
+        const result = await extractText(pdf, { mergePages: true });
+        const resText = (result as { text?: unknown }).text;
+        extractedText = typeof resText === 'string'
+          ? resText
+          : Array.isArray(resText)
+            ? (resText as string[]).join('\n')
+            : String(resText || '');
+      } catch (pdfErr) {
+        console.error('[api/upload-extract] PDF extraction error:', pdfErr);
+        throw new Error('This PDF could not be read. It may be password-protected, corrupted, or scanned without text.');
+      }
+    }
+
+    const cleanedText = extractedText.replace(/\r\n/g, '\n').trim();
+    if (!cleanedText) {
+      res.status(400).json({ error: 'The uploaded file is empty or contains no readable text.' });
+      return;
+    }
+
+    let truncated = false;
+    let finalOutput = cleanedText;
+    if (cleanedText.length > 6000) {
+      finalOutput = cleanedText.slice(0, 6000);
+      truncated = true;
+    }
+
+    res.json({
+      text: finalOutput,
+      truncated,
+      fileName: file.originalname,
+    });
+  } catch (error) {
+    console.error('[api/upload-extract] error:', error);
+    const msg = error instanceof Error && error.message ? error.message : 'Could not extract text from the file. Please try another file.';
+    res.status(400).json({ error: msg });
+  }
 });
 
 app.post('/api/explain', async (req: Request, res: Response) => {
