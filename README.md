@@ -6,7 +6,7 @@
 
 *For university students who find textbook English hard.*
 
-<a href="https://samjhao.ai.studio/">
+<a href="https://samjhao-three.vercel.app/">
   <img src="https://img.shields.io/badge/🚀_Live_Demo-Samjhao-E0FF22?style=for-the-badge&labelColor=0C0C10" alt="Live Demo" width="400">
 </a>
 
