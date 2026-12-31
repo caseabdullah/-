@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="favicon.png" alt="Samjhao logo" width="250">
+<img src="icon.jpeg" alt="Samjhao logo" width="250">
 
 ### 📚 Your study buddy for tough topics
 
